@@ -8,7 +8,8 @@
     },
     "updates": {
       "url": "http://100.64.0.3:8891/updates/android",
-      "checkAutomatically": "NEVER"
+      "checkAutomatically": "NEVER",
+      "useEmbeddedUpdate": false
     },
     "orientation": "portrait",
     "scheme": "opencode",
