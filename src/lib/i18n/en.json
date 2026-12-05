@@ -12,9 +12,45 @@
   "settings": {
     "sections": {
       "security": "Security",
+      "backup": "Backup & Restore",
       "notifications": "Notifications",
       "privacy": "Privacy",
+      "updates": "Updates",
       "about": "About"
+    },
+    "backup": {
+      "export": "Export backup",
+      "exportDescription": "Connections, passwords and settings — encrypted with a passphrase you choose",
+      "import": "Import backup",
+      "importDescription": "Restore from a backup string exported on another device",
+      "passphrase": "Passphrase",
+      "passphraseHint": "Encrypts the backup. Losing it means losing the backup.",
+      "generate": "Generate backup",
+      "resultHint": "Copy this string and store it somewhere safe (e.g. your computer).",
+      "copy": "Copy",
+      "copied": "Copied",
+      "pasteLabel": "Backup string",
+      "confirmTitle": "Import backup?",
+      "confirmMessage": "This replaces the connections and settings on this device.",
+      "importButton": "Import",
+      "success": "Backup imported — connections and settings restored.",
+      "errorPassphrase": "Wrong passphrase.",
+      "errorInvalid": "Not a valid backup string.",
+      "errorShortPass": "Passphrase must be at least 4 characters."
+    },
+    "updates": {
+      "check": "Check for updates",
+      "idle": "Check for a newer version",
+      "checking": "Checking…",
+      "available": "New version available",
+      "availableVersion": "New version {version} available",
+      "current": "Up to date",
+      "unreachable": "Update server unreachable",
+      "error": "Update check failed — try again",
+      "online": "Online updates (JS)",
+      "builtIn": "Built-in",
+      "updated": "Updated online",
+      "disabled": "Unavailable in this build"
     },
     "security": {
       "biometricOpen": {
@@ -504,5 +540,11 @@
     "connectButton": "Connect your own server",
     "setupGuideLink": "How to set up a server",
     "hostedCtaLink": "No server? Join the OpenCode Connect waitlist — hosted, no setup"
+  },
+  "updateBanner": {
+    "title": "New app version available",
+    "titleVersion": "New app version {version} available",
+    "update": "Update",
+    "downloading": "Downloading update…"
   }
 }

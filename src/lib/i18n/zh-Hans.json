@@ -12,9 +12,45 @@
   "settings": {
     "sections": {
       "security": "安全",
+      "backup": "备份与恢复",
       "notifications": "通知",
       "privacy": "隐私",
+      "updates": "更新",
       "about": "关于"
+    },
+    "backup": {
+      "export": "导出备份",
+      "exportDescription": "连接、密码和设置，用你设定的口令加密",
+      "import": "导入备份",
+      "importDescription": "从其他设备导出的备份字符串恢复",
+      "passphrase": "口令",
+      "passphraseHint": "用于加密备份。丢失口令 = 丢失备份。",
+      "generate": "生成备份",
+      "resultHint": "复制这段字符串并妥善保管（例如存到电脑里）。",
+      "copy": "复制",
+      "copied": "已复制",
+      "pasteLabel": "备份字符串",
+      "confirmTitle": "导入备份？",
+      "confirmMessage": "将覆盖本机的连接和设置。",
+      "importButton": "导入",
+      "success": "导入成功——连接和设置已恢复。",
+      "errorPassphrase": "口令错误。",
+      "errorInvalid": "不是有效的备份字符串。",
+      "errorShortPass": "口令至少 4 个字符。"
+    },
+    "updates": {
+      "check": "检查更新",
+      "idle": "检查是否有新版本",
+      "checking": "检查中…",
+      "available": "有新版本",
+      "availableVersion": "有新版本 {version}",
+      "current": "已是最新版本",
+      "unreachable": "无法连接更新服务器",
+      "error": "检查更新失败——请重试",
+      "online": "在线更新（JS）",
+      "builtIn": "内置版本",
+      "updated": "已在线更新",
+      "disabled": "当前构建不可用"
     },
     "security": {
       "biometricOpen": {
@@ -504,5 +540,11 @@
     "connectButton": "连接您自己的服务器",
     "setupGuideLink": "如何设置服务器",
     "hostedCtaLink": "没有服务器？加入 OpenCode Connect 候补名单 — 托管，无需搭建"
+  },
+  "updateBanner": {
+    "title": "发现新版本",
+    "titleVersion": "发现新版本 {version}",
+    "update": "更新",
+    "downloading": "正在下载更新…"
   }
 }

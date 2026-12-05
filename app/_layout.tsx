@@ -15,6 +15,8 @@ import { useSettings } from "../src/stores/settings"
 import { AuthGate } from "../src/components/AuthGate"
 import { ErrorBoundary } from "../src/components/ErrorBoundary"
 import { TelemetryConsentModal } from "../src/components/TelemetryConsentModal"
+import { UpdateBanner } from "../src/components/UpdateBanner"
+import { useUpdates } from "../src/stores/updates"
 import * as notifications from "../src/lib/notifications"
 import { addBreadcrumb, wrap } from "../src/lib/sentry"
 import { loadTelemetryConsent, setTelemetryConsent } from "../src/lib/telemetry"
@@ -42,6 +44,11 @@ function RootLayout() {
     initAuth()
     loadConnections()
     useSettings.getState().load()
+
+    // Self-hosted OTA: one quiet check at boot. When the server has a newer
+    // JS bundle the root UpdateBanner offers a one-tap update; when it is
+    // unreachable (PC asleep) this resolves as "current" and nothing shows.
+    void useUpdates.getState().check()
 
     // Attach the native IME inset listener (idempotent) as early as possible
     // so the first keyboard open of the session already reports the system
@@ -202,6 +209,8 @@ function RootLayout() {
         <BottomSheetModalProvider>
           <QueryClientProvider client={queryClient}>
             <AuthGate>
+            {/* App-wide OTA banner (absolute, above the Stack) */}
+            <UpdateBanner />
             <Stack
               screenOptions={{
                 headerStyle: {

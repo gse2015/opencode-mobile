@@ -9,11 +9,15 @@ import {
   useColorScheme,
   Linking,
   Alert,
+  ActivityIndicator,
 } from "react-native"
 import { Ionicons } from "@expo/vector-icons"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "../../src/stores/auth"
 import { useSettings } from "../../src/stores/settings"
+import { useUpdates } from "../../src/stores/updates"
+import { isOtaEnabled, runningUpdate } from "../../src/lib/updates"
+import { ExportBackupModal, ImportBackupModal } from "../../src/components/BackupModals"
 import {
   categories,
   categoryMeta,
@@ -77,8 +81,10 @@ export default function SettingsScreen() {
 
   const { settings, hasBiometrics, updateSettings, lock } = useAuth()
   const { notifications, setNotification, locale, setLocale } = useSettings()
+  const updates = useUpdates()
   const [osGranted, setOsGranted] = useState<boolean | null>(null)
   const [telemetryUpdating, setTelemetryUpdating] = useState(false)
+  const [backupMode, setBackupMode] = useState<null | "export" | "import">(null)
 
   // Telemetry consent: hasTelemetryConsent() returns null (unknown), true, or false.
   // We initialise local state from in-memory value; updates call setTelemetryConsent().
@@ -140,7 +146,32 @@ export default function SettingsScreen() {
     ])
   }, [t, setLocale, localeLabels])
 
+  const updatesStatusText =
+    updates.status === "checking"
+      ? t("settings.updates.checking")
+      : updates.status === "available"
+        ? updates.version
+          ? t("settings.updates.availableVersion", { version: updates.version })
+          : t("settings.updates.available")
+        : updates.status === "current"
+          ? t("settings.updates.current")
+          : updates.status === "unreachable"
+            ? t("settings.updates.unreachable")
+            : updates.status === "downloading"
+              ? t("updateBanner.downloading")
+              : updates.status === "error"
+                ? t("settings.updates.error")
+                : t("settings.updates.idle")
+
+  const runUpdate = runningUpdate()
+  const jsStatusText = !isOtaEnabled()
+    ? t("settings.updates.disabled")
+    : runUpdate.updateId !== null
+      ? [t("settings.updates.updated"), runUpdate.version].filter(Boolean).join(" · ")
+      : t("settings.updates.builtIn")
+
   return (
+    <>
     <ScrollView style={[styles.container, isDark && styles.containerDark]} contentContainerStyle={styles.content}>
       <SettingSection title={t("settings.sections.security")} isDark={isDark}>
         <SettingRow
@@ -185,6 +216,25 @@ export default function SettingsScreen() {
             right={<Ionicons name="chevron-forward" size={20} color={isDark ? "#666666" : "#999999"} />}
           />
         )}
+      </SettingSection>
+
+      <SettingSection title={t("settings.sections.backup")} isDark={isDark}>
+        <SettingRow
+          icon="download-outline"
+          label={t("settings.backup.export")}
+          description={t("settings.backup.exportDescription")}
+          isDark={isDark}
+          onPress={() => setBackupMode("export")}
+          right={<Ionicons name="chevron-forward" size={20} color={isDark ? "#666666" : "#999999"} />}
+        />
+        <SettingRow
+          icon="upload-outline"
+          label={t("settings.backup.import")}
+          description={t("settings.backup.importDescription")}
+          isDark={isDark}
+          onPress={() => setBackupMode("import")}
+          right={<Ionicons name="chevron-forward" size={20} color={isDark ? "#666666" : "#999999"} />}
+        />
       </SettingSection>
 
       <SettingSection title={t("settings.sections.notifications")} isDark={isDark}>
@@ -241,6 +291,29 @@ export default function SettingsScreen() {
         />
       </SettingSection>
 
+      <SettingSection title={t("settings.sections.updates")} isDark={isDark}>
+        <SettingRow
+          icon="refresh"
+          label={t("settings.updates.check")}
+          description={updatesStatusText}
+          isDark={isDark}
+          onPress={() => void updates.check()}
+          right={
+            updates.status === "checking" ? (
+              <ActivityIndicator size="small" color={isDark ? "#22c55e" : "#16a34a"} />
+            ) : (
+              <Ionicons name="chevron-forward" size={20} color={isDark ? "#666666" : "#999999"} />
+            )
+          }
+        />
+        <SettingRow
+          icon="cloud-download-outline"
+          label={t("settings.updates.online")}
+          description={jsStatusText}
+          isDark={isDark}
+        />
+      </SettingSection>
+
       <SettingSection title={t("settings.sections.about")} isDark={isDark}>
         <SettingRow
           icon="language"
@@ -279,6 +352,9 @@ export default function SettingsScreen() {
         <Text style={[styles.footerText, isDark && styles.metaDark]}>{t("settings.footer.tagline")}</Text>
       </View>
     </ScrollView>
+    <ExportBackupModal visible={backupMode === "export"} onClose={() => setBackupMode(null)} />
+    <ImportBackupModal visible={backupMode === "import"} onClose={() => setBackupMode(null)} />
+    </>
   )
 }
 

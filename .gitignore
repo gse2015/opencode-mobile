@@ -30,3 +30,8 @@ android/app/src/main/assets/index.android.bundle
 artifacts/screenshots/
 positive-S*.png
 negative-S*.png
+
+# Self-hosted OTA update artifacts (served by scripts/update-server.mjs,
+# produced by scripts/publish-update.mjs). Bundles are ~50MB and are
+# deployment state, not source.
+/updates/

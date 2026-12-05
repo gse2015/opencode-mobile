@@ -59,6 +59,18 @@ interface ConnectionsState {
   switchDirectory: (directory?: string) => Promise<void>
   // Record a directory as recently used
   addRecentDirectory: (directory: string) => Promise<void>
+  // Backup & restore (Settings → Backup & Restore): raw SecureStore data,
+  // passwords included, for the encrypted backup string.
+  exportBackupData: () => Promise<{
+    connections: ServerConnection[]
+    passwords: Record<string, string>
+    recentDirectories: string[]
+  }>
+  importBackupData: (data: {
+    connections: ServerConnection[]
+    passwords: Record<string, string>
+    recentDirectories: string[]
+  }) => Promise<void>
 }
 
 function generateId(): string {
@@ -161,6 +173,43 @@ export const useConnections = create<ConnectionsState>((set, get) => ({
     } catch {
       set({ error: "Failed to load connections", isLoading: false })
     }
+  },
+
+  exportBackupData: async () => {
+    const [stored, recentRaw] = await Promise.all([
+      SecureStore.getItemAsync(CONNECTIONS_KEY),
+      SecureStore.getItemAsync(RECENT_DIRS_KEY),
+    ])
+    const connections: ServerConnection[] = stored ? JSON.parse(stored) : []
+    const recentDirectories: string[] = recentRaw ? JSON.parse(recentRaw) : []
+    const passwords: Record<string, string> = {}
+    for (const c of connections) {
+      const pw = await SecureStore.getItemAsync(`${PASSWORDS_PREFIX}${c.id}`)
+      if (pw) passwords[c.id] = pw
+    }
+    return { connections, passwords, recentDirectories }
+  },
+
+  importBackupData: async (data) => {
+    const connections = Array.isArray(data.connections) ? data.connections : []
+    // Drop password rows for connections the import no longer contains, then
+    // write the imported ones. Reading straight from SecureStore (not the
+    // in-memory list) so a partially-loaded store can't leak stale rows.
+    const [stored] = [await SecureStore.getItemAsync(CONNECTIONS_KEY)]
+    const current: ServerConnection[] = stored ? JSON.parse(stored) : []
+    const keep = new Set(connections.map((c) => c.id))
+    for (const c of current) {
+      if (!keep.has(c.id)) await SecureStore.deleteItemAsync(`${PASSWORDS_PREFIX}${c.id}`)
+    }
+    for (const [id, pw] of Object.entries(data.passwords ?? {})) {
+      if (pw) await SecureStore.setItemAsync(`${PASSWORDS_PREFIX}${id}`, pw)
+    }
+    await SecureStore.setItemAsync(CONNECTIONS_KEY, JSON.stringify(connections))
+    await SecureStore.setItemAsync(RECENT_DIRS_KEY, JSON.stringify(Array.isArray(data.recentDirectories) ? data.recentDirectories : []))
+    // Rebuild in-memory state and the active client from what was just written
+    // (loadConnections reads SecureStore, so this is the single source of
+    // truth). Briefly flips isLoading — the root layout shows its spinner.
+    await get().loadConnections()
   },
 
   addConnection: async (connection, password) => {

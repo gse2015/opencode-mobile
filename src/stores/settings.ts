@@ -7,7 +7,7 @@ import type { LocalePreference } from "../lib/i18n/locale-resolve"
 
 const SETTINGS_KEY = "opencode_settings"
 
-interface Settings {
+export interface Settings {
   pageSize: number
   notifications: Record<Category, boolean>
   locale: LocalePreference
@@ -25,6 +25,9 @@ interface SettingsState extends Settings {
   setPageSize: (size: number) => Promise<void>
   setNotification: (category: Category, enabled: boolean) => Promise<void>
   setLocale: (locale: LocalePreference) => Promise<void>
+  // Backup & restore (Settings → Backup & Restore)
+  exportData: () => Settings
+  importData: (stored: Partial<Settings>) => Promise<void>
 }
 
 function snapshot(get: () => SettingsState): Settings {
@@ -68,5 +71,16 @@ export const useSettings = create<SettingsState>((set, get) => ({
     set({ locale })
     setAppLocale(locale) // applies immediately
     await persist({ ...snapshot(get), locale })
+  },
+
+  exportData: () => snapshot(get),
+
+  importData: async (stored) => {
+    // Merge over defaults so a backup from an older build can't leave new
+    // fields (e.g. notification categories) undefined.
+    const merged = mergeStoredSettings(DEFAULTS, stored)
+    set({ ...merged })
+    setAppLocale(merged.locale)
+    await persist(merged)
   },
 }))
