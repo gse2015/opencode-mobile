@@ -1,0 +1,5 @@
+v0.4.20 - Keyboard fix that does not trust the ROM
+
+- Reads the keyboard height straight from the Android system (WindowInsets IME inset, API 30+). OEM skins such as MIUI report the keyboard height to the app inconsistently (sometimes zero), which is what collapsed the composer; the system value is authoritative regardless of skin.
+- Removed the Android 15-only workaround that padded the whole window, which could have double-shifted the layout once the system value is used.
+- Every keyboard show/hide and the app start now report their measurements to the configured diagnostics endpoint (plain JSON, only when a diagnostics URL is baked into the build), so the exact values a given device reports are visible without device access.

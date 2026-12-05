@@ -19,6 +19,8 @@ import * as notifications from "../src/lib/notifications"
 import { addBreadcrumb, wrap } from "../src/lib/sentry"
 import { loadTelemetryConsent, setTelemetryConsent } from "../src/lib/telemetry"
 import { initAnalytics, trackAppOpened } from "../src/lib/analytics"
+import { diagBeacon } from "../src/lib/diag-beacon"
+import { initImeTracking } from "../src/lib/use-keyboard-inset"
 import { flushPendingSignups } from "../src/lib/waitlist-queue-storage"
 
 const queryClient = new QueryClient()
@@ -41,6 +43,11 @@ function RootLayout() {
     loadConnections()
     useSettings.getState().load()
 
+    // Attach the native IME inset listener (idempotent) as early as possible
+    // so the first keyboard open of the session already reports the system
+    // value. No-op off Android / without the native module.
+    initImeTracking()
+
     // Connect notification preferences to the notification module
     notifications.configure(() => useSettings.getState().notifications)
 
@@ -55,6 +62,10 @@ function RootLayout() {
     // Load telemetry consent — initialise Sentry only if previously granted
     loadTelemetryConsent()
       .then((state) => {
+        // Diagnostics beacon (no-op unless the build has a beacon URL):
+        // one document per cold start so this PC knows the app booted,
+        // with which device + consent state.
+        diagBeacon({ kind: "boot", consent: state })
         if (state === "granted") {
           import("../src/lib/sentry").then(({ initSentry }) => {
             initSentry()
@@ -72,6 +83,7 @@ function RootLayout() {
       })
       .catch(() => {
         // SecureStore unavailable — show modal so user can decide
+        diagBeacon({ kind: "boot", consent: "securestore-error" })
         setConsentState("unknown")
       })
 
