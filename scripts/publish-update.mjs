@@ -99,12 +99,10 @@ try {
     }
   }
   if (!extracted) {
-    // Fallback for boxes without a zip-capable tar: unzip -p
+    // Fallback for boxes without a zip-capable tar (Windows 10+ tar reads
+    // zip; some CI images only have unzip): flatten into the tmp dir.
     for (const candidate of candidates) {
       try {
-        const dest = path.join(tmp, path.basename(candidate))
-        await pexec("unzip", ["-p", apkAbs, candidate], { maxBuffer: 512 * 1024 * 1024 }).catch(() => {})
-        // unzip -p writes to stdout; redo through a file for portability:
         await pexec("unzip", ["-o", "-j", apkAbs, candidate, "-d", tmp])
         const p = path.join(tmp, path.basename(candidate))
         if ((await stat(p)).size > 0) {
