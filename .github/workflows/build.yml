@@ -79,6 +79,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Purge stale Gradle locks
+        # The cache can carry lock files left behind by a cancelled/killed build.
+        # On a fresh container a PID collision makes Gradle believe the lock owner
+        # is alive and it waits on the lock forever (observed 2026-12-05: two
+        # consecutive builds stuck in "Build APK" for 3h+). One build runs per
+        # runner, so deleting *.lock here is safe.
+        run: |
+          find ~/.gradle/caches ~/.gradle/wrapper android/.gradle -name "*.lock" -delete 2>/dev/null || true
+
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
@@ -123,7 +132,10 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleRelease
+        # timeout: fail loud (with logs) instead of hanging indefinitely on a
+        # stuck gradle daemon. --no-daemon avoids a daemon that outlives the
+        # step and can wedge the runner. --stacktrace for diagnosable failures.
+        run: timeout --signal=KILL 60m ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
