@@ -8,6 +8,7 @@
 //
 //   node scripts/publish-update.mjs <apk> [--message "text"] [--version 0.4.22.1]
 //       [--host 100.64.0.3:8891] [--platform android] [--force]
+//   UPDATES_DIR=/path/to/updates node scripts/publish-update.mjs ...   (default <repo>/updates)
 //
 // The runtimeVersion is derived from app.json as "<version>(<versionCode>)" —
 // the exact value the expo-updates config plugin writes into the APK for the
@@ -24,7 +25,6 @@ import { fileURLToPath } from "node:url"
 
 const pexec = promisify(execFile)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const BUNDLE_NAME = "index.android.bundle.hbc"
 
 function fail(msg) {
   console.error(`publish-update: ${msg}`)
@@ -118,15 +118,22 @@ try {
   }
   if (!extracted) fail(`no JS bundle found inside the APK (looked for: ${candidates.join(", ")})`)
 
+  // Keep the bundle's in-APK filename (e.g. "index.android.bundle"). RN 0.81
+  // ships Hermes bytecode under the plain .bundle name, so don't hardcode .hbc.
+  const bundleName = path.basename(extracted)
+
   const hash = createHash("sha256")
   const bundleBytes = await readFile(extracted)
   hash.update(bundleBytes)
   const digest = hash.digest("base64url")
 
   // --- write updates/<platform>/ --------------------------------------------
-  const outDir = path.join(repoRoot, "updates", platform)
+  // UPDATES_DIR mirrors the update-server's, so the two can be pointed at the
+  // same place (default: <repo>/updates).
+  const updatesRoot = path.resolve(process.env.UPDATES_DIR || path.join(repoRoot, "updates"))
+  const outDir = path.join(updatesRoot, platform)
   await mkdir(outDir, { recursive: true })
-  const bundleDest = path.join(outDir, BUNDLE_NAME)
+  const bundleDest = path.join(outDir, bundleName)
   const manifestPath = path.join(outDir, "manifest.json")
 
   try {
@@ -147,7 +154,7 @@ try {
       hash: digest,
       key: "index",
       contentType: "application/octet-stream",
-      url: `http://${host}/updates/${platform}/${BUNDLE_NAME}`,
+      url: `http://${host}/updates/${platform}/${bundleName}`,
     },
     assets: [],
     metadata: { version: updateLabel, message },
