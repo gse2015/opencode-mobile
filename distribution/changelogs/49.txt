@@ -1,0 +1,5 @@
+v0.4.22 - Backup & Restore + online updates (OTA)
+- Settings: export/import connections, passwords and settings as a passphrase-encrypted backup (AES-256-GCM) — survives uninstall and phone changes
+- Online updates: JS updates are delivered from your own update server over Tailscale; most changes now reach the phone without a new APK. "Check for updates" in Settings, plus an app-wide banner when an update is found
+- Signed with the official fork release key (identical to every GitHub Release APK)
+- Fixed the CI lint error (ref write during render in the keyboard-inset helper) that had the test job red since 0.4.21

@@ -1,6 +1,6 @@
 {
   "name": "@opencode-ai/mobile",
-  "version": "0.4.21",
+  "version": "0.4.22",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -16,6 +16,8 @@
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
     "@gorhom/bottom-sheet": "5.2.8",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-navigation/native": "^7.0.14",
     "@sentry/react-native": "~6.22.0",
@@ -35,6 +37,7 @@
     "expo-speech-recognition": "3.0.1",
     "expo-status-bar": "~3.0.9",
     "expo-store-review": "~9.0.9",
+    "expo-updates": "~29.0.17",
     "i18next": "^26.3.6",
     "posthog-react-native": "^4.57.0",
     "react": "19.1.0",

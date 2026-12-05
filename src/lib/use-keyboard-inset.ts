@@ -116,12 +116,16 @@ export function useKeyboardInset(): number {
   if (winHeight > maxWinHeight) setMaxWinHeight(winHeight)
 
   // Mirrors for the once-registered keyboard listeners (which must not be
-  // re-created on every render). The returned value below re-derives from
-  // live state on every render regardless.
+  // re-created on every render). Synced in an effect — refs must not be
+  // written during render (react-hooks/refs). The listeners only read these
+  // values inside async event handlers, by which point the latest committed
+  // render's effect has already run, so the values are current.
   const maxWinHeightRef = useRef(maxWinHeight)
-  maxWinHeightRef.current = maxWinHeight
   const winHeightRef = useRef(winHeight)
-  winHeightRef.current = winHeight
+  useEffect(() => {
+    maxWinHeightRef.current = maxWinHeight
+    winHeightRef.current = winHeight
+  }, [maxWinHeight, winHeight])
 
   // Live native IME bottom (0 until first event / on non-Android).
   const nativeIme = useSyncExternalStore(subscribeIme, getImeSnapshot, getImeSnapshot)
