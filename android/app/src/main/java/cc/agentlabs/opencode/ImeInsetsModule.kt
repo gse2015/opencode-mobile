@@ -1,5 +1,7 @@
 package cc.agentlabs.opencode
 
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,8 +33,8 @@ class ImeInsetsModule(private val reactContext: ReactApplicationContext) :
 
   override fun getName(): String = NAME
 
-  private var listenerAttached = false
-  private var lastBottom = 0
+  @Volatile private var listenerAttached = false
+  @Volatile private var lastBottom = 0
 
   private fun emitIfChanged(bottom: Int) {
     if (bottom == lastBottom) return
@@ -46,6 +48,10 @@ class ImeInsetsModule(private val reactContext: ReactApplicationContext) :
   /**
    * Attach the insets listener to the root content view and resolve with the
    * current (usually 0) IME bottom. Re-calls resolve with the current value.
+   *
+   * The @ReactMethod body runs on the JS queue thread (mqt_v_native under the
+   * new architecture); view access must happen on the main thread, so the
+   * listener wiring is posted to the main looper.
    */
   @ReactMethod
   fun startTracking(promise: Promise) {
@@ -53,31 +59,35 @@ class ImeInsetsModule(private val reactContext: ReactApplicationContext) :
       promise.resolve(lastBottom)
       return
     }
-    val root = getCurrentActivity()?.findViewById<View>(android.R.id.content)
-    if (root == null) {
-      promise.resolve(null)
-      return
+    Handler(Looper.getMainLooper()).post {
+      val root = getCurrentActivity()?.findViewById<View>(android.R.id.content)
+      if (root == null) {
+        promise.resolve(null)
+        return@post
+      }
+      ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+        emitIfChanged(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+        insets
+      }
+      ViewCompat.requestApplyInsets(root)
+      listenerAttached = true
+      promise.resolve(lastBottom)
     }
-    ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-      emitIfChanged(insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
-      insets
-    }
-    ViewCompat.requestApplyInsets(root)
-    listenerAttached = true
-    promise.resolve(lastBottom)
   }
 
   @ReactMethod
   fun stopTracking(promise: Promise) {
-    if (!listenerAttached) {
+    Handler(Looper.getMainLooper()).post {
+      if (!listenerAttached) {
+        promise.resolve(null)
+        return@post
+      }
+      getCurrentActivity()?.findViewById<View>(android.R.id.content)?.let {
+        ViewCompat.setOnApplyWindowInsetsListener(it, null)
+      }
+      listenerAttached = false
       promise.resolve(null)
-      return
     }
-    getCurrentActivity()?.findViewById<View>(android.R.id.content)?.let {
-      ViewCompat.setOnApplyWindowInsetsListener(it, null)
-    }
-    listenerAttached = false
-    promise.resolve(null)
   }
 
   @ReactMethod

@@ -15,6 +15,7 @@
  */
 import { Platform } from "react-native"
 import Constants from "expo-constants"
+import { brand, manufacturer, modelName, osBuildFingerprint } from "expo-device"
 import { CURRENT_VERSION } from "./app-version"
 
 const BEACON_URL: string = process.env.EXPO_PUBLIC_DIAG_BEACON || ""
@@ -28,10 +29,15 @@ function deviceInfo(): Record<string, unknown> {
     platform: Platform.OS,
     // Android: API level (e.g. "35" = Android 15). iOS: marketing version.
     osVersion: Platform.Version,
-    // Constants.manufacturer is "" on stock Android; MIUI/HyperOS/OneUI etc.
-    // show up in the model or the osVersion string, so capture both.
-    manufacturer: Constants.manufacturer,
-    model: Constants.model,
+    // expo-constants dropped manufacturer/model from its JS surface in this
+    // SDK version (undefined, silently dropped by JSON.stringify — that is why
+    // 0.4.20 beacons had no model), so the device fields come from expo-device,
+    // which reads the same native Build.* source. osBuildFingerprint identifies
+    // the vendor ROM, which is what the keyboard-inset bugs depend on.
+    manufacturer,
+    model: modelName,
+    brand,
+    romFingerprint: osBuildFingerprint,
     expoGo: Constants.expoGo ?? null,
   }
   cachedDevice = info

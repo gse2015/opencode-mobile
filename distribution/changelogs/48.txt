@@ -1,0 +1,5 @@
+v0.4.21 - Fixed diagnostics and the native keyboard-height fallback
+
+- Fixed the native keyboard-height channel: it attached its listener from the wrong thread, so it never worked and every measurement in 0.4.20 came from the JavaScript side alone. It now attaches on the main thread, so the system keyboard height reaches the app even on ROMs that misreport the JavaScript keyboard events.
+- Diagnostics beacons now include the device model and vendor ROM fingerprint. Those fields came from an API the current SDK no longer exposes, so they were silently empty in 0.4.20.
+- The keyboard layout behavior is unchanged from 0.4.20.
