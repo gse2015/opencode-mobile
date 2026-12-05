@@ -1,0 +1,6 @@
+v0.4.19 — Reliability fixes for mobile connections
+
+• The event stream no longer drops every ~45 seconds on cellular networks. The idle watchdog now tolerates missed heartbeats, and the stream requests anti-buffering headers so 5G carriers forward events in real time instead of batching them.
+• Fixed a reconnect loop: when the stream keeps disconnecting, the app now reports the pattern once (with the reason class) instead of retrying silently forever, and recovers faster when the app returns to the foreground.
+• Fixed tapping a stale session row navigating to a non-existent session and hammering the server with 400 errors. Invalid rows now refresh the session list from the server instead.
+• Improved keyboard handling on OEM Android skins (MIUI and similar): the composer no longer collapses when the keyboard reports a zero height, and keyboard measurements are now logged for diagnostics.

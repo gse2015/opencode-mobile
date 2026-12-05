@@ -49,15 +49,26 @@ function SessionItem({
   isDark,
   onRename,
   onDelete,
+  onInvalid,
 }: {
   session: Session
   isDark: boolean
   onRename: () => void
   onDelete: () => void
+  onInvalid: () => void
 }) {
   const { t } = useTranslation()
 
   const onPress = () => {
+    // A row without a valid id is stale (e.g. a session object that was
+    // constructed before its server id was known). Navigating into it would
+    // route to /session/undefined and hammer the server with 400s — refresh
+    // the list from the server instead so the row either reappears with a
+    // real id or disappears.
+    if (!session.id || !/^ses/.test(session.id)) {
+      onInvalid()
+      return
+    }
     router.push({
       pathname: `/session/[id]`,
       params: { id: session.id, ...(session.directory ? { directory: session.directory } : {}) },
@@ -567,6 +578,7 @@ export default function SessionsScreen() {
               isDark={isDark}
               onRename={() => handleRename(row.session)}
               onDelete={() => handleDelete(row.session)}
+              onInvalid={() => loadSessions()}
             />
           )
         }

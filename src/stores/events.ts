@@ -5,7 +5,7 @@ import { useSessions, abortedSessions } from "./sessions"
 import { send as notify } from "../lib/notifications"
 import { sanitizeBody } from "../lib/notify-format"
 import { statusFromPart } from "../lib/status-labels"
-import { addBreadcrumb } from "../lib/sentry"
+import { addBreadcrumb, captureException } from "../lib/sentry"
 import { AnalyticsEvent, track } from "../lib/analytics"
 import { recordSuccessfulSession } from "../lib/store-review"
 import { isAuthError } from "../lib/api-error"
@@ -60,6 +60,26 @@ interface EventsState {
 let controller: AbortController | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
+// Reconnect-churn tracker (module-level so it survives re-renders). When the
+// stream keeps dropping we want ONE actionable report per burst, not one per
+// attempt: the per-attempt breadcrumbs are already recorded, and this capture
+// carries the burst shape (how many times, which reason class, over what
+// window) so a "Reconnecting…" loop on a phone over 5G/Tailscale is
+// diagnosable without the device in hand.
+//
+// Deliberately NOT a transport-noise message: the noise gate hard-drops
+// "network request failed" / ECONNRESET text (client-side conditions the org
+// already trends in PostHog). This is a distinct *pattern* signal — "the app
+// is looping" — keyed on the reason class token, so it survives the gate.
+let churn: { attempts: number; firstAt: number; lastReason: string; reportedAt: number } = {
+  attempts: 0,
+  firstAt: 0,
+  lastReason: "unknown",
+  reportedAt: 0,
+}
+const CHURN_REPORT_ATTEMPTS = 3 // first burst worth reporting
+const CHURN_REPORT_COOLDOWN_MS = 10 * 60_000 // don't re-report a continuing loop every minute
+
 // Sessions that emitted session.error since they last went busy. SessionStatus
 // has no error variant — an errored session still ends with a busy -> idle
 // transition — so without this mark an errored run would count as a success
@@ -69,6 +89,23 @@ const erroredSessions = new Set<string>()
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000] as const
 const STABLE_CONNECTION_MS = 10_000
 const PROLONGED_DISCONNECT_MS = 30_000
+
+// Map a raw disconnect reason to a short, stable token for telemetry. The raw
+// text ("Network request failed", "Event stream idle — no heartbeat received",
+// fetch error strings, …) would either trip the Sentry noise gate's
+// transport-noise patterns (hard drop) or fragment the fingerprint into one
+// issue per network glitch. The token keeps the *class* of disconnect while
+// staying dedupe-friendly.
+function reasonToken(reason: unknown): string {
+  const r = String(reason ?? "").toLowerCase()
+  if (r.includes("idle") || r.includes("heartbeat")) return "idle-watchdog"
+  if (r.includes("abort")) return "aborted"
+  if (r.includes("401") || r.includes("403") || r.includes("auth")) return "auth"
+  if (r.includes("timeout")) return "timeout"
+  if (r.includes("parse") || r.includes("json")) return "parse"
+  if (r.length === 0) return "unknown"
+  return "network"
+}
 
 // Dead-stream detection: when foregrounded and no SSE event for this long,
 // probe the server with a cheap health request. A healthy server means the
@@ -227,6 +264,10 @@ export const useEvents = create<EventsState>((set, get) => ({
       // optimistic flag lied while the fetch was still in flight.
       let receivedFirstEvent = false
       let lastEventAt = Date.now()
+      // When this stream first delivered data — the disconnect path reports
+      // how long the stream actually lived, which separates "died in 8s
+      // (backgrounded / network switch)" from "died at the idle watchdog".
+      let streamStartedAt = 0
 
       const staleTimer = setInterval(() => {
         if (currentController.signal.aborted) return
@@ -273,12 +314,34 @@ export const useEvents = create<EventsState>((set, get) => ({
         const baseDelay = RECONNECT_DELAYS_MS[Math.min(reconnectAttempts - 1, RECONNECT_DELAYS_MS.length - 1)]
         const jitteredDelay = Math.min(15_000, Math.round(baseDelay * (0.75 + Math.random() * 0.5)))
         console.warn(`[SSE] Connection lost, reconnecting in ${jitteredDelay}ms:`, reason)
+        const livedSec = streamStartedAt ? Math.round((Date.now() - streamStartedAt) / 1000) : 0
         addBreadcrumb({
           category: "sse",
           level: "warning",
           message: "reconnect scheduled",
-          data: { attempt: reconnectAttempts, delayMs: jitteredDelay, reason: String(reason).slice(0, 200) },
+          data: { attempt: reconnectAttempts, delayMs: jitteredDelay, reason: reasonToken(reason), livedSec },
         })
+
+        // Track the burst; report once it crosses the threshold (and isn't
+        // still inside the cooldown of a report we already sent for this loop).
+        const now = Date.now()
+        if (churn.firstAt === 0) {
+          churn = { attempts: 0, firstAt: now, lastReason: reasonToken(reason), reportedAt: 0 }
+        }
+        churn.attempts += 1
+        churn.lastReason = reasonToken(reason)
+        if (churn.attempts >= CHURN_REPORT_ATTEMPTS && now - churn.reportedAt >= CHURN_REPORT_COOLDOWN_MS) {
+          churn.reportedAt = now
+          const windowSec = Math.round((now - churn.firstAt) / 1000)
+          captureException(
+            new Error(`sse-reconnect-loop: ${churn.attempts} drops in ${windowSec}s (last reason: ${churn.lastReason})`),
+            {
+              tags: { "sse.reason": churn.lastReason, "sse.attempts": String(churn.attempts), "sse.window_s": String(windowSec) },
+              extra: { reconnectAttempts },
+            },
+          )
+        }
+
         reconnectTimer = setTimeout(() => {
           reconnectTimer = null
           get().connect()
@@ -291,7 +354,13 @@ export const useEvents = create<EventsState>((set, get) => ({
 
           if (!receivedFirstEvent) {
             receivedFirstEvent = true
+            streamStartedAt = Date.now()
             set({ connected: true })
+            // The stream is genuinely live (a byte actually arrived). A stable
+            // stream means the prior reconnect burst is over — clear the churn
+            // counter so a FUTURE loop is reported independently.
+            churn = { attempts: 0, firstAt: 0, lastReason: "unknown", reportedAt: churn.reportedAt }
+            addBreadcrumb({ category: "sse", message: "stream established" })
           }
           lastEventAt = Date.now()
 

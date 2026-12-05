@@ -331,12 +331,19 @@ type ReaderLike = {
 }
 
 // The v2 server emits an SSE comment frame (`: heartbeat`) every 15s, so any
-// bytes on the wire prove the connection is alive. 45s of total silence means
-// the stream is dead — the usual case after Android backgrounds/freezes the
-// app, where the socket goes half-open: `read()` hangs forever instead of
+// bytes on the wire prove the connection is alive. Total silence for this long
+// means the stream is dead — the usual case after Android backgrounds/freezes
+// the app, where the socket goes half-open: `read()` hangs forever instead of
 // reporting a close. Without this watchdog the app would sit "connected" with
 // a frozen event stream until the next HTTP call happens to fail.
-const SSE_IDLE_TIMEOUT_MS = 45_000
+//
+// 90s (6 heartbeats) instead of 45s: on cellular networks (5G APNs with TCP
+// buffering/optimisation) a single heartbeat can be delayed or dropped without
+// the connection actually dying. Killing a healthy stream after 3 missed
+// heartbeats produced reconnect churn every ~45s in the field; the 120s
+// health probe in the events store still detects genuinely dead streams, so
+// the watchdog stays as a safety net with a wider margin.
+const SSE_IDLE_TIMEOUT_MS = 90_000
 
 async function readWithIdleTimeout(reader: ReaderLike, ms: number): Promise<{ done?: boolean; value?: Uint8Array } | "idle"> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -380,6 +387,17 @@ function createV2Client(config: ClientConfig) {
         const headers = createHeaders(config)
         // Remove Content-Type for SSE (it's text/event-stream)
         delete (headers as Record<string, string>)["Content-Type"]
+        // Anti-buffering hints: some cellular carriers / transparent proxies
+        // buffer chunked (and gzip-compressed) response bodies until they
+        // accumulate enough bytes, which delays every SSE frame — including
+        // the 15s heartbeats — enough to trip the idle watchdog and look like
+        // a dead stream. no-cache + identity (uncompressed) asks the whole
+        // path to forward bytes as they arrive. The stream is tiny (mostly
+        // heartbeats), so giving up compression is a cheap trade for low
+        // latency.
+        ;(headers as Record<string, string>)["Cache-Control"] = "no-cache"
+        ;(headers as Record<string, string>)["Pragma"] = "no-cache"
+        ;(headers as Record<string, string>)["Accept-Encoding"] = "identity"
 
         // Must use expo/fetch for ReadableStream support on native
         const response = await expoFetch(url, { headers, signal })

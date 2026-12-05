@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Keyboard, Platform, useWindowDimensions } from "react-native"
 import { keyboardInsetFromSignals } from "./keyboard-inset"
+import { addBreadcrumb } from "./sentry"
 
 /**
  * Keyboard height in pixels, for bottom-padding containers — 0 when the
@@ -30,9 +31,22 @@ import { keyboardInsetFromSignals } from "./keyboard-inset"
  * tap/scroll above the keyboard ("everything above the input is dead").
  * Concretely: window resize KB → inset 0 (OS already avoided it);
  * no resize → inset KB; partial resize → the difference.
+ *
+ * OEM ROM robustness (MIUI/HyperOS and friends report the IME inconsistently
+ * under edge-to-edge): some variants fire keyboardDidShow with
+ * endCoordinates.height === 0. A 0-height SHOW event must not clobber a
+ * previously measured positive height (that is exactly the "composer
+ * collapses when the keyboard pops" failure mode) — only keyboardDidHide
+ * clears it. Every show/hide is also recorded as a breadcrumb
+ * (event height, observed window shrink, resulting inset) so a device that
+ * still misbehaves is diagnosable from the crash report instead of needing
+ * the handset.
  */
 export function useKeyboardInset(): number {
   const [eventInset, setEventInset] = useState(0)
+  // Last positive height ever measured by a SHOW event. Kept separately so a
+  // 0-height show (buggy ROM) can't zero out a good measurement.
+  const lastPositiveInset = useRef(0)
   const { height: winHeight } = useWindowDimensions()
   // Tallest observed window height (= keyboard hidden). Adjusted during
   // render — the React-sanctioned "adjust state when a prop changes"
@@ -41,13 +55,39 @@ export function useKeyboardInset(): number {
   const [maxWinHeight, setMaxWinHeight] = useState(winHeight)
   if (winHeight > maxWinHeight) setMaxWinHeight(winHeight)
 
+  // Mirrors for the once-registered keyboard listeners (which must not be
+  // re-created on every render). The returned value below re-derives from
+  // live state on every render regardless.
+  const maxWinHeightRef = useRef(maxWinHeight)
+  maxWinHeightRef.current = maxWinHeight
+  const winHeightRef = useRef(winHeight)
+  winHeightRef.current = winHeight
+
   useEffect(() => {
     if (Platform.OS !== "android") return
     const showSub = Keyboard.addListener("keyboardDidShow", (e) => {
-      setEventInset(e.endCoordinates.height)
+      const h = e?.endCoordinates?.height ?? 0
+      // A show with 0 height is a ROM reporting no usable inset — keep the
+      // last good measurement instead of collapsing to 0.
+      const next = h > 0 ? h : lastPositiveInset.current
+      if (h > 0) lastPositiveInset.current = h
+      setEventInset(next)
+      const shrink = Math.max(0, maxWinHeightRef.current - winHeightRef.current)
+      addBreadcrumb({
+        category: "keyboard",
+        message: "didShow",
+        data: {
+          eventHeight: h,
+          usedHeight: next,
+          windowShrink: shrink,
+          screenY: e?.endCoordinates?.screenY ?? null,
+        },
+      })
     })
     const hideSub = Keyboard.addListener("keyboardDidHide", () => {
+      lastPositiveInset.current = 0
       setEventInset(0)
+      addBreadcrumb({ category: "keyboard", message: "didHide" })
     })
     return () => {
       showSub.remove()

@@ -133,6 +133,17 @@ export const useSessions = create<SessionsState>((set, get) => ({
   },
 
   selectSession: async (sessionID, directory) => {
+    // Guard against a missing/placeholder id. The session list used to render
+    // stale rows whose `id` was undefined (see the `/api/session/undefined`
+    // 400 storm); navigating into them built `GET /api/session/undefined`,
+    // which the v2 server rejects with 400 in a retry loop. Fail soft here:
+    // surface an error and stop, never issue the malformed request.
+    if (!sessionID || typeof sessionID !== "string" || !/^ses/.test(sessionID)) {
+      console.warn("selectSession: invalid session id, refusing to load", String(sessionID))
+      set({ error: "Invalid session", isLoading: false })
+      return
+    }
+
     // Use directory-specific client if the session belongs to a different project
     const connState = useConnections.getState()
     const client = directory ? connState.clientForDirectory(directory) : connState.client
