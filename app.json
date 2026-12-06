@@ -57,6 +57,7 @@
     "plugins": [
       "expo-router",
       "./plugins/withImeInsets",
+      "./plugins/withKotlinMemory",
       "expo-secure-store",
       "expo-local-authentication",
       [
